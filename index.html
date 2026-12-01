@@ -1287,8 +1287,6 @@ function numeroVentSMP(v){
  const t=String(v??'').trim().replace(',','.');
  return /^[+-]?\d+(?:\.\d+)?$/.test(t)?Number(t):NaN;
 }
-function redondearVentSMP(n){return Math.sign(n)*Math.round(Math.abs(n)+1e-10);}
-function hdcpVentSMP(ch, porcentaje){return redondearVentSMP(Math.min(23,ch)*porcentaje);}
 async function leerRangoVentSMP(hoja,rango,signal){
  const url=`${baseGviz}&sheet=${encodeURIComponent(hoja)}&range=${encodeURIComponent(rango)}&t=${Date.now()}`;
  const response=await fetch(url,{cache:'no-store',signal});
@@ -1326,13 +1324,20 @@ async function consultarVentajasSMP(rival, avisoGHIN="", actualizados=[]){
   const jugadores=[propio[0],otro[0]].map(p=>{
    const filas=hd.filter(r=>claveGhinSMP(r[0]?.v)===claveGhinSMP(p.GHIN));
    if(filas.length!==1)throw Error('No hay un registro único de hándicap para '+p.Nombre+'.');
-   const r=filas[0], dato=actualizados.find(j=>claveGhinSMP(j.ghin)===claveGhinSMP(p.GHIN)&&['actualizado','reciente'].includes(j.estado)), hiTexto=String(dato?.handicapIndex??r[3]?.f??'').trim(), hiNum=numeroVentSMP(hiTexto);
+   const r=filas[0], dato=actualizados.find(j=>claveGhinSMP(j.ghin)===claveGhinSMP(p.GHIN)&&['actualizado','reciente'].includes(j.estado)), hiTexto=String(r[3]?.f??r[3]?.v??'').trim(), hiNum=numeroVentSMP(hiTexto);
    if(!Number.isFinite(hiNum))throw Error('Handicap Index no disponible para '+p.Nombre+'.');
-   const hi=hiTexto.startsWith('+')?-Math.abs(hiNum):hiNum;
-   const ch=redondearVentSMP(hi*slope/113+rating-par);
-   const fecha=String(dato?.actualizacion??r[4]?.f??'').trim();
+   // HDCP_Diario, columna F: hándicap oficial SMP, con tope y redondeo ya aplicados.
+   const ph=numeroVentSMP(r[5]?.v);
+   if(!Number.isInteger(ph)||ph>18)throw Error('Hándicap SMP de la columna F no válido para '+p.Nombre+'. Revisa HDCP_Diario.');
+   const fecha=String(r[4]?.f??r[4]?.v??'').trim();
    if(!fecha)throw Error('Falta fecha de actualización para '+p.Nombre+'.');
-   return {nombre:p.Nombre,hi:hiTexto,ch,ph:hdcpVentSMP(ch,pct),fecha};
+   if(dato){
+    const oficial=String(r[3]?.v??hiTexto).trim().replace(',','.');
+    const recibido=String(dato.handicapIndex??'').trim().replace(',','.');
+    const normalizarIndex=t=>t.startsWith('+')?-Math.abs(numeroVentSMP(t)):numeroVentSMP(t);
+    if(normalizarIndex(oficial)!==normalizarIndex(recibido))throw Error('La hoja aún no refleja la actualización GHIN de '+p.Nombre+'. Regresa a Mis Juegos y vuelve a consultar ventajas.');
+   }
+   return {nombre:p.Nombre,hi:hiTexto,ph,fecha};
   });
   const [a,b]=jugadores,dif=Math.abs(a.ph-b.ph);
   if(solicitud!==ventSolicitudSMP)return;
