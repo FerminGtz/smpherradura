@@ -368,13 +368,6 @@
 <section id="jugadores" class="tab" style="display:none">
  <div class="card">
  <h2>Listado de Jugadores</h2>
- <div style="display:flex; justify-content:flex-end; align-items:center; gap:10px; margin:12px 0 18px; flex-wrap:wrap;">
-  <label for="ordenJugadores" style="font-weight:600; color:#145a32;">Ordenar por:</label>
-  <select id="ordenJugadores" onchange="renderizarJugadores()" style="padding:9px 12px; border:1px solid #cbd5d0; border-radius:6px; font-size:15px;">
-   <option value="grupo" selected>Grupo</option>
-   <option value="nombre">Nombre</option>
-  </select>
- </div>
  <div id="playersContainer">Cargando participantes...</div>
  </div>
 </section>
@@ -481,7 +474,7 @@
 </section>
 
 
-<footer>&copy; 2026 Senior Match Play La Herradura <span style="display:inline-block;color:#e5c77b;font-size:0.8em;margin-left:12px;white-space:nowrap;">V-612010952</span></footer>
+<footer>&copy; 2026 Senior Match Play La Herradura <span style="display:inline-block;color:#e5c77b;font-size:0.8em;margin-left:12px;white-space:nowrap;">V-612050538</span></footer>
 
 <script>
 const sheetID = "1KkAMMyeqJVZiKBnFhce3BoxWLIChlUcVLG5pVmLWS88"; 
@@ -1686,11 +1679,27 @@ function handicapVisibleSMP(valor, decimales) {
 function escaparJugadoresSMP(valor) {
  return String(valor ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
+let ordenJugadoresSMP = {columna:"grupo", direccion:1};
+function ordenarJugadoresSMP(columna) {
+ if (!["nombre","grupo","ghin","index","hdcp"].includes(columna)) return;
+ ordenJugadoresSMP = {columna, direccion:ordenJugadoresSMP.columna === columna ? -ordenJugadoresSMP.direccion : 1};
+ renderizarJugadores();
+ document.querySelector('#playersContainer [data-orden-jugadores="'+columna+'"]')?.focus({preventScroll:true});
+}
+function compararNumeroJugadoresSMP(a,b,direccion) {
+ const numero = valor => {
+  const s = String(valor ?? "").trim().replace(",", ".");
+  return /^[+-]?\d+(?:\.\d+)?$/.test(s) ? Number(s) : null;
+ };
+ const x = numero(a), y = numero(b);
+ if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+ return (x-y)*direccion;
+}
 function renderizarJugadores() {
  const contenedor = document.getElementById("playersContainer");
  if (!contenedor) return;
 
- const modo = document.getElementById("ordenJugadores")?.value || "grupo";
+ const {columna:modo, direccion} = ordenJugadoresSMP;
  const pData = [...datosJugadores].filter(p => p.Nombre);
  const compararNombre = (a,b) => (a.Nombre || "").localeCompare(b.Nombre || "", "es", {sensitivity:"base"});
  const compararGrupo = (a,b) => {
@@ -1701,21 +1710,38 @@ function renderizarJugadores() {
   return grupoA.localeCompare(grupoB, "es", {numeric:true, sensitivity:"base"});
  };
 
- pData.sort((a,b) => modo === "nombre"
-  ? (compararNombre(a,b) || compararGrupo(a,b))
-  : (compararGrupo(a,b) || compararNombre(a,b))
- );
+ pData.sort((a,b) => {
+  if (modo === "nombre") return compararNombre(a,b)*direccion || compararGrupo(a,b);
+  if (modo === "grupo") {
+   const faltaA = !String(a.Grupo ?? "").trim(), faltaB = !String(b.Grupo ?? "").trim();
+   if (faltaA !== faltaB) return faltaA ? 1 : -1;
+   return compararGrupo(a,b)*direccion || compararNombre(a,b);
+  }
+  const campo = {ghin:"GHIN",index:"HandicapIndex",hdcp:"HDCP80"}[modo];
+  const valor = p => modo === "ghin" ? claveGhinSMP(p[campo]) : p[campo];
+  return compararNumeroJugadoresSMP(valor(a),valor(b),direccion) || compararNombre(a,b) || compararGrupo(a,b);
+ });
 
  const fechas = [...new Set(pData.filter(p => p.HDCP80 !== '—' && p.ActualizacionHDCP).map(p => p.ActualizacionHDCP))];
  const disponibles = pData.filter(p => p.HDCP80 !== '—').length;
  let aviso = disponibles === 0 ? 'Hándicaps no disponibles por el momento.' :
   (fechas.length === 1 ? 'Actualización GHIN: ' + fechas[0] : 'Actualización GHIN: consultar fecha por jugador.');
  aviso += ` · ${disponibles}/${pData.length} hándicaps disponibles`;
- let html = `<p style="font-size:12px;opacity:.8;">${escaparJugadoresSMP(aviso)}</p><div class="table-wrapper"><table><tr><th>Jugador</th><th>Grupo</th><th>GHIN</th><th>Index</th><th>HDCP 80%</th></tr>`;
+ const encabezados = [["nombre","Jugador"],["grupo","Grupo"],["ghin","GHIN"],["index","Index"],["hdcp","HDCP 80%"]];
+ const cabecera = encabezados.map(([clave,titulo]) => {
+  const activo = modo === clave;
+  const sentido = activo ? (direccion === 1 ? "ascending" : "descending") : "none";
+  const flecha = activo ? (direccion === 1 ? "▲" : "▼") : "";
+  return `<th scope="col" aria-sort="${sentido}"><button type="button" data-orden-jugadores="${clave}" style="appearance:none;border:0;background:transparent;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit;cursor:pointer;padding:0;margin:0;white-space:normal;width:100%;" aria-label="Ordenar por ${titulo}">${titulo}${activo ? ' <span aria-hidden="true" style="color:#e5c77b;font-size:.75em;">'+flecha+'</span>' : ''}</button></th>`;
+ }).join("");
+ let html = `<p style="font-size:12px;opacity:.8;">${escaparJugadoresSMP(aviso)}</p><div class="table-wrapper"><table><tr>${cabecera}</tr>`;
  pData.forEach((p,i) => {
   html += `<tr><td class="clickable-name" data-jugador-idx="${i}" style="text-align:left;">${escaparJugadoresSMP(p.Nombre)}</td><td>${escaparJugadoresSMP(p.Grupo || '')}</td><td>${escaparJugadoresSMP(p.GHIN || '')}</td><td>${p.HandicapIndex ?? '—'}</td><td title="${escaparJugadoresSMP(p.ActualizacionHDCP || 'Sin actualización')}" style="font-weight:bold;">${p.HDCP80 ?? '—'}</td></tr>`;
  });
  contenedor.innerHTML = html + "</table></div>";
+ contenedor.querySelectorAll('[data-orden-jugadores]').forEach(boton => {
+  boton.addEventListener('click', () => ordenarJugadoresSMP(boton.dataset.ordenJugadores));
+ });
  contenedor.querySelectorAll('[data-jugador-idx]').forEach(celda => {
   celda.addEventListener('click', () => filtrarPorJugador(pData[Number(celda.dataset.jugadorIdx)].Nombre, 'jugadores'));
  });
