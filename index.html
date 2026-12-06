@@ -475,7 +475,7 @@
 </section>
 
 
-<footer>&copy; 2026 Senior Match Play La Herradura <span style="display:inline-block;color:#e5c77b;font-size:0.8em;margin-left:12px;white-space:nowrap;">V-612061012</span></footer>
+<footer>&copy; 2026 Senior Match Play La Herradura <span style="display:inline-block;color:#e5c77b;font-size:0.8em;margin-left:12px;white-space:nowrap;">V-612061020</span></footer>
 
 <script>
 const sheetID = "1KkAMMyeqJVZiKBnFhce3BoxWLIChlUcVLG5pVmLWS88"; 
@@ -1331,7 +1331,10 @@ async function consultarVentajasSMP(rival, avisoGHIN="", actualizados=[]){
     const normalizarIndex=t=>t.startsWith('+')?-Math.abs(numeroVentSMP(t)):numeroVentSMP(t);
     if(normalizarIndex(oficial)!==normalizarIndex(recibido))throw Error('La hoja aún no refleja la actualización GHIN de '+p.Nombre+'. Regresa a Mis Juegos y vuelve a consultar ventajas.');
    }
-   const ch=numeroVentSMP(r[6]?.v);
+   // HDCP de campo informativo: conservar precisión antes de aplicar el porcentaje.
+   const hiOficial=String(r[3]?.v??hiTexto).trim().replace(',','.');
+   const hiCampo=hiOficial.startsWith('+')?-Math.abs(numeroVentSMP(hiOficial)):numeroVentSMP(hiOficial);
+   const ch=hiCampo*slope/113+(rating-par);
    return {nombre:p.Nombre,hi:hiTexto,ph,ch,fecha};
   });
   const [a,b]=jugadores,dif=Math.abs(a.ph-b.ph);
@@ -1344,8 +1347,9 @@ async function consultarVentajasSMP(rival, avisoGHIN="", actualizados=[]){
   const anterior=jugadores.some(j=>!fechaNormal(j.fecha).startsWith(fechaHoy));
   const mostrarH=n=>n<0?'+'+Math.abs(n):String(n);
   panel.innerHTML=volver+`<div class="vent-header"><strong style="font-size:21px">Calculador de ventajas</strong><div>La Herradura · Doradas</div></div>
-  <div class="vent-players">${jugadores.map(j=>`<div class="vent-person"><strong>${esc(j.nombre)}</strong><div class="vent-note">HDCP 100%: ${Number.isInteger(j.ch)?mostrarH(j.ch):'—'}</div><div class="vent-big">${mostrarH(j.ph)}</div><div>HDCP SMP 80%</div></div>`).join('')}</div>
+  <div class="vent-players">${jugadores.map(j=>`<div class="vent-person"><strong>${esc(j.nombre)}</strong><div class="vent-note">HDCP 100%: ${Number.isFinite(j.ch)?(j.ch<0?'+':'')+Math.abs(j.ch).toFixed(1):'—'}</div><div class="vent-big">${mostrarH(j.ph)}</div><div>HDCP SMP 80%</div></div>`).join('')}</div>
   <div class="vent-summary"><div class="vent-big">${dif} ${dif===1?'ventaja':'ventajas'}</div><strong>${dif===0?'Juegan sin ventajas':(receptor===a?'Recibes '+dif+' golpe(s) de '+esc(b.nombre):'Otorgas '+dif+' golpe(s) a '+esc(b.nombre))}</strong></div>
+  <div class="vent-note" style="margin:10px 0 14px;">El 80% se aplica al hándicap de campo sin redondear, con tope SMP de 23; el resultado se redondea al entero más cercano. El HDCP 100% se muestra con un decimal solo como referencia.</div>
   ${[0,9].map(i=>`<strong>${i===0?'Primera vuelta':'Segunda vuelta'}</strong><div class="vent-grid">${campo.slice(i,i+9).map(x=>`<div class="vent-hole ${golpes(x)?'activo':''}"><span>Hoyo</span><strong>${x.h}</strong><span>V${x.v}</span><strong>${golpes(x)?'+'+golpes(x):'—'}</strong></div>`).join('')}</div>`).join('')}
   ${dif?`<div class="vent-summary"><strong>Hoyos con ventaja para ${esc(receptor.nombre)}</strong><div class="vent-big">${listaHoyos}</div></div>`:''}
   <div class="vent-note">Actualización de hándicaps:<br>${jugadores.map(j=>esc(j.nombre)+': '+esc(j.fecha)).join('<br>')}${anterior?'<br><strong>Verifica que los hándicaps correspondan al día del match.</strong>':''}<br>Tope SMP: 23 antes del 80%.</div>`+`<button type="button" class="ventaja-btn" id="actualizarGHINBtn">Actualizar desde GHIN</button><div id="ghinEstado" role="status">${esc(avisoGHIN)}</div><div id="ghinMarco"></div>`+volver;
